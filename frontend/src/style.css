@@ -540,6 +540,24 @@ body,
   color: var(--accent);
 }
 
+/* ── Model loading status (below state badge) ── */
+.model-status {
+  position: fixed;
+  top: 3.3rem;
+  left: 1rem;
+  z-index: 20;
+  font-size: 0.75rem;
+  color: var(--accent);
+  background: rgba(0, 0, 0, 0.45);
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  pointer-events: none;
+  max-width: 30ch;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ── Debug FPS ── */
 .debug-fps {
   position: fixed;

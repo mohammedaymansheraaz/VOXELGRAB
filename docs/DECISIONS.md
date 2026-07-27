@@ -33,3 +33,13 @@ Format: `YYYY-MM-DD — [what you decided] — [why]`
 2026-07-27 — Hand landmark X inverted in `HandController` raycast (`1 - lm.x`) to align object movement with the mirrored webcam feed — Previously moved in the wrong direction when camera was mirrored via CSS.
 
 2026-07-27 — Shelf panel renamed to "Library" with per-item delete button — User requested ability to remove items from the sidebar.
+
+2026-07-28 — Upgrade v1 → v1.5: replace background subtraction with YOLO11n-seg object detection via ONNX Runtime Web — More robust object isolation than Lab-thresholded background subtraction; avoids body-carving issue; adds class label display.
+
+2026-07-28 — Hand pixel subtraction uses convex hull + dilation of MediaPipe landmarks — Pure-JS implementation testable from Node smoke tests; dilation kernel of 7 ensures fingers are covered; hull fill provides palm coverage.
+
+2026-07-28 — No measured rotation (ORB/SfM) for v1.5 — Time-based azimuth is kept from v1; ORB/SfM would add significant complexity and model weight for marginal improvement in scan quality on a browser-only budget.
+
+2026-07-28 — No TensorFlow.js dependency — ONNX Runtime Web alone handles YOLO inference; preprocessing uses direct Float32Array construction, avoiding extra TF bundle (~500 KB).
+
+2026-07-28 — ObjectDetector is a class (not a module) — Needs per-instance state (session, lock, throttle timing); class pattern is cleaner than module-level mutable state.

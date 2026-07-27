@@ -550,16 +550,32 @@ All must be true before any v2 work:
 | 2026-07-27 | Cursor | Vite scaffold commit `2ead438`; wrote `docs/SPEC.md`, `docs/PLAN.md`, `docs/TOOL.md`, `docs/DECISIONS.md`; implemented `src/lib/*`, `src/capture/*`, `src/reconstruct/*`, `src/scene/*`, `src/shelf/*`, `src/detach/*` modules |
 | 2026-07-27 | OpenCode (continuation) | Wired `frontend/index.html`, `frontend/src/style.css`, `frontend/src/main.js`; created root `README.md`; added `frontend/scripts/smoke.mjs` (19/19 pass) and synthetic cube test in `carveHarness.html`; fixed reversed camera forward axis in `src/lib/camera.js` and `src/reconstruct/carve.worker.js`; fixed `HandController` hand-lost debounce; pinned MediaPipe wasm URL to 0.10.35; `npm run build` succeeds. Manual webcam DoD verification remains. |
 | 2026-07-27 | OpenCode (P9 UX revision) | Camera-first full-screen mirrored layout, floating 3D stage, bottom subtitle, blue scan tint, 4-arc rotation guidance, auto+manual ROI body exclusion, grid-edge toggle, Library panel with delete buttons, mirror-correct hand raycast; smoke tests 25/25 pass; README/DECISIONS updated. |
+| 2026-07-28 | OpenCode (P10/v1.5 upgrade) | Replaced background subtraction with YOLO11n-seg + ONNX Runtime Web detection; added HandSubtractor (convex hull + dilation from MediaPipe landmarks); rewrote CaptureStateMachine for detection-driven flow; updated main.js wiring; smoke tests 32/32 pass; build succeeds. |
 
 ---
 
 ## 24. Resume here (current tip)
 
-All v1 scaffolding, modules, wiring, build, and offline verification are complete.
+v1.5 upgrade complete. Primary path is now YOLO11n-seg detection + hand subtraction + voxel carving (legacy BG-sub remains as fallback).
 
-**Current blockers requiring a real browser/webcam:**
+**Remaining v1.5 items requiring a browser/webcam:**
 
-- Manually verify SPEC §11 / TODO §18 Definition of Done items (8 checks).
-- Tune constants if needed (`LAB_THRESHOLD`, `BG_VARIANCE_THRESHOLD`, etc.) based on real capture.
+- Smoke test: verify YOLO model loads and runs inference on a real webcam frame.
+- Smoke test: verify hand subtraction subtracts hand pixels from the object mask.
+- Smoke test: verify the capture → carve → render → grab loop end-to-end.
+- Tune constants (`YOLO_CONF_THRESHOLD`, `HAND_MASK_DILATE_KERNEL`, etc.) based on real-world capture quality.
+
+**Acceptance checklist (from ADVTODO.md):**
+
+1. [ ] App opens to clean camera-first layout with no split-screen clutter.
+2. [ ] Moving the user's hand right moves right on screen, like a mirror.
+3. [ ] Detector locks onto one real object and shows its class label and confidence.
+4. [ ] Scan box only covers the chosen object region, not the full body.
+5. [ ] Object mask stays object-only after hand subtraction.
+6. [ ] Capture stage does not carve the user's body or face into the scan.
+7. [ ] Reconstructed result appears as floating voxel object with blue grid aesthetic.
+8. [ ] Hands can grab, move, resize, rotate, store, retrieve, and explode the voxel object.
+9. [ ] Shelf/library continues to work with multiple stored objects.
+10. [ ] Build stays browser-only for v1.5, with no backend required for main path.
 
 **If you resume without a webcam:** run `npm test` and `npm run build` as sanity checks.

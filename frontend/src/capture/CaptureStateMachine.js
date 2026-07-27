@@ -1,28 +1,25 @@
 import {
   CAPTURE_DURATION_MS,
   FRAME_INTERVAL_MS,
-  BG_STABLE_MS,
-  BG_VARIANCE_THRESHOLD,
   MIN_BLOB_AREA_PX,
   BLOB_STABLE_MS,
+  OBJECT_CONFIRM_DELAY_MS,
 } from '../lib/constants.js'
+import { createHandMask, subtractHandsFromMask } from './HandSubtractor.js'
 
 export const States = {
   IDLE: 'IDLE',
-  AWAITING_OBJECT: 'AWAITING_OBJECT',
-  OBJECT_DETECTED: 'OBJECT_DETECTED',
+  WAITING_OBJECT: 'WAITING_OBJECT',
+  OBJECT_LOCKED: 'OBJECT_LOCKED',
   CAPTURING: 'CAPTURING',
   PROCESSING: 'PROCESSING',
   READY: 'READY',
 }
 
-const OBJECT_CONFIRM_DELAY_MS = 3500
-
 const PROMPTS = {
-  [States.IDLE]: 'Point the camera at a plain, empty surface',
-  [States.AWAITING_OBJECT]:
-    'Now place your object in frame — hold it 25–35 cm from the camera',
-  [States.OBJECT_DETECTED]: 'Got it. Rotate it slowly — keep going',
+  [States.IDLE]: 'Point the camera at your object',
+  [States.WAITING_OBJECT]: 'Hold your object steady in frame',
+  [States.OBJECT_LOCKED]: 'Object locked — adjust scan box or wait for auto-scan',
   [States.CAPTURING]: '',
   [States.PROCESSING]: 'Reconstructing…',
   [States.READY]: 'Done — grab it',
@@ -32,44 +29,36 @@ export class CaptureStateMachine {
   constructor() {
     this.state = States.IDLE
     this.onStateChange = null
-    this.stableSince = null
-    this.blobStableSince = null
-    this.objectDetectedAt = null
+    this.lockedSince = null
     this.captureStartedAt = null
     this.lastSampleAt = 0
     this.frames = []
     this.progress = 0
     this.roi = null
+    this.lockedDetection = null
+    this._handLandmarks = []
   }
 
-  getState() {
-    return this.state
-  }
+  getState() { return this.state }
+  getProgress() { return this.progress }
+  getPromptText() { return PROMPTS[this.state] ?? '' }
+  getCapturedFrames() { return this.frames }
+  getLockedDetection() { return this.lockedDetection }
+  getHandLandmarks() { return this._handLandmarks }
 
-  getProgress() {
-    return this.progress
-  }
-
-  getPromptText() {
-    return PROMPTS[this.state] ?? ''
-  }
-
-  getCapturedFrames() {
-    return this.frames
+  setHandLandmarks(landmarks) {
+    this._handLandmarks = landmarks ? [...landmarks] : []
   }
 
   setROI(rect) {
     this.roi = rect ? { ...rect } : null
   }
 
-  getROI() {
-    return this.roi
-  }
+  getROI() { return this.roi ? { ...this.roi } : null }
 
-  /** Immediate confirm during OBJECT_DETECTED (e.g. Enter / Start scanning button). */
   confirmObject() {
-    if (this.state !== States.OBJECT_DETECTED) return
-    this.objectDetectedAt = null
+    if (this.state !== States.OBJECT_LOCKED) return
+    this.lockedSince = null
     this._startCapturing(performance.now())
   }
 
@@ -91,53 +80,37 @@ export class CaptureStateMachine {
     }
   }
 
-  /**
-   * @param {number} nowMs performance.now()
-   * @param {ImageData | null} frame
-   * @param {{ mask: Uint8Array, area: number, width: number, height: number } | null} maskInfo
-   * @param {import('./BackgroundSubtraction.js').BackgroundSubtraction} bg
-   */
-  tick(nowMs, frame, maskInfo, bg) {
-    if (!frame) return
-
+  tick(nowMs, detectionsWithMasks, imgW, imgH) {
     switch (this.state) {
       case States.IDLE: {
-        bg.accumulateForReference(frame)
-        const variance = bg.frameVarianceHint(frame)
-        if (variance < BG_VARIANCE_THRESHOLD && bg.refCount >= 3) {
-          if (this.stableSince == null) this.stableSince = nowMs
-          if (
-            nowMs - this.stableSince >= BG_STABLE_MS &&
-            bg.isReferenceReady()
-          ) {
-            this.stableSince = null
-            this._setState(States.AWAITING_OBJECT)
-          }
-        } else {
-          this.stableSince = null
+        if (detectionsWithMasks && detectionsWithMasks.length > 0) {
+          this._setState(States.WAITING_OBJECT)
         }
         break
       }
-      case States.AWAITING_OBJECT: {
-        if (!maskInfo) break
-        if (maskInfo.area >= MIN_BLOB_AREA_PX) {
-          if (this.blobStableSince == null) this.blobStableSince = nowMs
-          if (nowMs - this.blobStableSince >= BLOB_STABLE_MS) {
-            this.blobStableSince = null
-            this.objectDetectedAt = nowMs
-            this._setState(States.OBJECT_DETECTED)
-          }
-        } else {
-          this.blobStableSince = null
+      case States.WAITING_OBJECT: {
+        if (!detectionsWithMasks || detectionsWithMasks.length === 0) {
+          break
+        }
+        const best = detectionsWithMasks.reduce((a, b) =>
+          (b.box?.w || 0) * (b.box?.h || 0) > (a.box?.w || 0) * (a.box?.h || 0) ? b : a,
+        )
+        const area = (best.box?.w || 0) * (best.box?.h || 0)
+        if (area < MIN_BLOB_AREA_PX) break
+
+        if (this.lockedSince == null) this.lockedSince = nowMs
+        if (nowMs - this.lockedSince >= BLOB_STABLE_MS) {
+          this.lockedDetection = { ...best }
+          this.lockedSince = null
+          if (best.box) this.roi = { ...best.box }
+          this._setState(States.OBJECT_LOCKED)
         }
         break
       }
-      case States.OBJECT_DETECTED: {
-        if (
-          this.objectDetectedAt != null &&
-          nowMs - this.objectDetectedAt >= OBJECT_CONFIRM_DELAY_MS
-        ) {
-          this.objectDetectedAt = null
+      case States.OBJECT_LOCKED: {
+        if (this.lockedSince == null) this.lockedSince = nowMs
+        if (nowMs - this.lockedSince >= OBJECT_CONFIRM_DELAY_MS) {
+          this.lockedSince = null
           this._startCapturing(nowMs)
         }
         break
@@ -145,30 +118,12 @@ export class CaptureStateMachine {
       case States.CAPTURING: {
         const elapsed = nowMs - this.captureStartedAt
         this.progress = Math.min(1, elapsed / CAPTURE_DURATION_MS)
-        if (
-          this.lastSampleAt === 0 ||
-          nowMs - this.lastSampleAt >= FRAME_INTERVAL_MS
-        ) {
+
+        if (this.lastSampleAt === 0 || nowMs - this.lastSampleAt >= FRAME_INTERVAL_MS) {
           this.lastSampleAt = nowMs
-          if (maskInfo) {
-            const { data, width, height } = frame
-            const rgb = new Uint8Array(width * height * 3)
-            for (let p = 0, q = 0; p < data.length; p += 4, q += 3) {
-              rgb[q] = data[p]
-              rgb[q + 1] = data[p + 1]
-              rgb[q + 2] = data[p + 2]
-            }
-            this.frames.push({
-              timestamp: elapsed,
-              azimuth: (elapsed / CAPTURE_DURATION_MS) * 360,
-              width,
-              height,
-              mask: new Uint8Array(maskInfo.mask),
-              rgb,
-              roi: this.roi ? { ...this.roi } : null,
-            })
-          }
+          this._captureFrame(detectionsWithMasks, imgW, imgH, elapsed)
         }
+
         if (elapsed >= CAPTURE_DURATION_MS) {
           this.progress = 1
           this._setState(States.PROCESSING)
@@ -182,28 +137,85 @@ export class CaptureStateMachine {
     }
   }
 
+  _captureFrame(detectionsWithMasks, imgW, imgH, elapsed) {
+    let mask = null
+    if (this.lockedDetection) {
+      if (detectionsWithMasks && detectionsWithMasks.length > 0) {
+        const match = detectionsWithMasks.find(
+          (d) => d.classId === this.lockedDetection.classId,
+        )
+        if (match && match.mask) {
+          mask = this._applyROI(match.mask, imgW, imgH)
+          mask = this._subtractHands(mask, imgW, imgH)
+        }
+      }
+      if (!mask && this.lockedDetection.mask) {
+        mask = this._applyROI(this.lockedDetection.mask, imgW, imgH)
+        mask = this._subtractHands(mask, imgW, imgH)
+      }
+    }
+
+    if (!mask) {
+      mask = new Uint8Array(imgW * imgH)
+    }
+    // Also subtract hands from the final mask
+    mask = this._subtractHands(mask, imgW, imgH)
+
+    this.frames.push({
+      timestamp: elapsed,
+      azimuth: (elapsed / CAPTURE_DURATION_MS) * 360,
+      width: imgW,
+      height: imgH,
+      mask,
+      roi: this.roi ? { ...this.roi } : null,
+    })
+  }
+
+  _applyROI(mask, imgW, imgH) {
+    if (!this.roi) return new Uint8Array(mask)
+    const out = new Uint8Array(mask)
+    const { x, y, w, h } = this.roi
+    const x1 = Math.min(imgW, Math.round(x + w))
+    const y1 = Math.min(imgH, Math.round(y + h))
+    const x0 = Math.max(0, Math.round(x))
+    const y0 = Math.max(0, Math.round(y))
+    for (let py = 0; py < imgH; py++) {
+      for (let px = 0; px < imgW; px++) {
+        if (px < x0 || px >= x1 || py < y0 || py >= y1) {
+          out[py * imgW + px] = 0
+        }
+      }
+    }
+    return out
+  }
+
+  _subtractHands(mask, imgW, imgH) {
+    const landmarks = this._handLandmarks
+    if (!landmarks || landmarks.length === 0) return mask
+    const handMask = createHandMask(landmarks, imgW, imgH)
+    return subtractHandsFromMask(mask, imgW, imgH, [handMask])
+  }
+
   setReady() {
     this._setState(States.READY)
   }
 
-  /** Stay in PROCESSING until carver finishes (already entered from CAPTURING). */
   ensureProcessing() {
     if (this.state !== States.PROCESSING) this._setState(States.PROCESSING)
   }
 
   reset() {
-    this.stableSince = null
-    this.blobStableSince = null
-    this.objectDetectedAt = null
+    this.lockedSince = null
     this.captureStartedAt = null
     this.lastSampleAt = 0
     this.frames = []
     this.progress = 0
     this.roi = null
+    this.lockedDetection = null
+    this._handLandmarks = []
     this._setState(States.IDLE)
   }
 
-  /** Serialize last capture for localStorage (mask as base64). */
   static serializeFrames(frames) {
     return frames.map((f) => ({
       timestamp: f.timestamp,
@@ -211,8 +223,7 @@ export class CaptureStateMachine {
       width: f.width,
       height: f.height,
       maskB64: uint8ToBase64(f.mask),
-      // Downscale-ish: store every 4th pixel of rgb for debug only optional
-      rgbB64: f.rgb ? uint8ToBase64(f.rgb) : null,
+      roi: f.roi,
     }))
   }
 
@@ -223,7 +234,7 @@ export class CaptureStateMachine {
       width: f.width,
       height: f.height,
       mask: base64ToUint8(f.maskB64),
-      rgb: f.rgbB64 ? base64ToUint8(f.rgbB64) : null,
+      roi: f.roi,
     }))
   }
 }

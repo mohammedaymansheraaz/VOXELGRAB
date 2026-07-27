@@ -41,8 +41,9 @@ export class MaskOverlay {
    * @param {number} maskW
    * @param {number} maskH
    * @param {{x:number,y:number,w:number,h:number} | null} roi
+   * @param {string | null} classLabel
    */
-  draw(video, mask, maskW, maskH, roi) {
+  draw(video, mask, maskW, maskH, roi, classLabel) {
     const { ctx } = this
     const { w, h } = this.resizeToVideo(video)
     ctx.clearRect(0, 0, w, h)
@@ -72,6 +73,19 @@ export class MaskOverlay {
       ctx.putImageData(img, 0, 0)
       this._drawSilhouetteEdge(mask, maskW, maskH, w, h)
     }
+
+    if (classLabel) {
+      this._drawClassLabel(classLabel, w, h)
+    }
+  }
+
+  _drawClassLabel(label, w, h) {
+    const { ctx } = this
+    ctx.font = '20px Arial, sans-serif'
+    ctx.fillStyle = 'rgba(77, 163, 255, 0.8)'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(label, w / 2, h - 30)
   }
 
   _drawROI(roi, sx, sy) {

@@ -28,3 +28,23 @@ export const HAND_TRACKING_FPS = 24
 export const EDGE_TINT = '#1a4a8a'
 export const VIDEO_WIDTH = 640
 export const VIDEO_HEIGHT = 480
+
+// YOLO11n-seg config
+export const YOLO_MODEL_PATH = '/models/best.onnx'
+export const YOLO_INPUT_SIZE = 640
+export const YOLO_CONF_THRESHOLD = 0.5
+export const YOLO_IOU_THRESHOLD = 0.45
+export const YOLO_TOP_K = 100
+export const YOLO_DETECT_INTERVAL_MS = 200
+export const YOLO_NUM_CLASSES = 80
+export const YOLO_NUM_MASK_COEFFS = 32
+export const YOLO_MASK_RESOLUTION = 160
+export const YOLO_PERSON_CLASS_ID = 0
+
+// Hand subtractor config
+export const HAND_MASK_DILATE_KERNEL = 7
+export const HAND_PALM_RADIUS_RATIO = 0.08
+
+// Detection-first state machine
+export const OBJECT_LOCK_DELAY_MS = 500
+export const OBJECT_CONFIRM_DELAY_MS = 3500

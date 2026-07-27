@@ -57,10 +57,13 @@
       <!-- Debug FPS -->
       <div class="debug-fps" id="fps" hidden>FPS —</div>
 
+      <!-- Model loading status -->
+      <div class="model-status" id="modelStatus" hidden></div>
+
       <!-- Bottom-center subtitle -->
       <div class="subtitle" id="subtitle" hidden>
-        <div class="subtitle-caption" id="caption">Point the camera at a plain, empty surface</div>
-        <div class="subtitle-tip" id="tip">Keep the background still for about a second</div>
+        <div class="subtitle-caption" id="caption">Point the camera at your object</div>
+        <div class="subtitle-tip" id="tip">Make sure the object is clearly visible</div>
       </div>
 
       <!-- Bottom-right tool bar -->
@@ -86,6 +89,8 @@
           <h2>Controls</h2>
           <ul class="help-list">
             <li><strong>Start</strong> — allow webcam access, then follow the on-screen steps.</li>
+            <li><strong>Detection</strong> — the object detector finds the largest non-person object and locks onto it.</li>
+            <li><strong>Scan box</strong> — adjust with arrow keys and +/- to exclude body parts.</li>
             <li><strong>Pinch</strong> thumb + index → grab and move an object.</li>
             <li><strong>Two-hand pinch</strong> and spread → resize.</li>
             <li><strong>Wrist rotation</strong> while pinching → rotate object.</li>
