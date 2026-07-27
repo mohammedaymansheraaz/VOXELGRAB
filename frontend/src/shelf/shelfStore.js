@@ -30,6 +30,14 @@ export function retrieve(id) {
   return item
 }
 
+export function remove(id) {
+  const idx = items.findIndex((x) => x.id === id)
+  if (idx < 0) return false
+  items.splice(idx, 1)
+  emit()
+  return true
+}
+
 export function getItems() {
   return items.slice()
 }

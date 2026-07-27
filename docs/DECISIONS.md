@@ -21,3 +21,15 @@ Format: `YYYY-MM-DD — [what you decided] — [why]`
 2026-07-27 — MediaPipe Tasks Vision wasm fileset URL pinned to installed package version 0.10.35 — Keeps the WASM blob in sync with the npm dependency; the previous 0.10.14 CDN path could drift or 404.
 
 2026-07-27 — HandController release now waits `HAND_LOST_MS` when all hands disappear before releasing a grabbed object — Prevents instant release on transient tracking dropout.
+
+2026-07-27 — UX revision: camera-first full-screen mirrored feed, floating 3D stage, bottom-subtitle UI — User feedback said split-panel UI was unusable and mirror effect was missing.
+
+2026-07-27 — Object/body isolation via auto-crop ROI from largest connected component, with arrow-key manual adjustment before capture — Cleaner scans than naive whole-frame background subtraction.
+
+2026-07-27 — Live scan overlay switched from green to blue (`#4da3ff`) and reconstructed object grid edges made toggleable (G) — Matches requested blue-grid identity.
+
+2026-07-27 — 4-arc ring replaces full progress ring during CAPTURING plus per-quadrant subtitle (front / side / back / side) — Gives users directional feedback during rotation.
+
+2026-07-27 — Hand landmark X inverted in `HandController` raycast (`1 - lm.x`) to align object movement with the mirrored webcam feed — Previously moved in the wrong direction when camera was mirrored via CSS.
+
+2026-07-27 — Shelf panel renamed to "Library" with per-item delete button — User requested ability to remove items from the sidebar.

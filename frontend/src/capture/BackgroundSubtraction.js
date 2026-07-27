@@ -14,8 +14,54 @@ export class BackgroundSubtraction {
     this.referenceLab = null
     this.refWidth = 0
     this.refHeight = 0
+    this.roi = null
   }
 
+  /**
+   * Restrict future masks to a bounding box.
+   * @param {{x:number,y:number,w:number,h:number} | null} rect
+   */
+  setROI(rect) {
+    if (rect == null) {
+      this.roi = null
+      return
+    }
+    this.roi = {
+      x: Math.max(0, Math.round(rect.x)),
+      y: Math.max(0, Math.round(rect.y)),
+      w: Math.max(1, Math.round(rect.w)),
+      h: Math.max(1, Math.round(rect.h)),
+    }
+  }
+
+  getROI() {
+    return this.roi
+  }
+
+  /**
+   * Compute the bounding box of the largest component in a binary mask.
+   * @param {Uint8Array} mask
+   * @param {number} w
+   * @param {number} h
+   */
+  static componentBBox(mask, w, h) {
+    let minX = Infinity
+    let minY = Infinity
+    let maxX = -Infinity
+    let maxY = -Infinity
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (mask[y * w + x]) {
+          if (x < minX) minX = x
+          if (y < minY) minY = y
+          if (x > maxX) maxX = x
+          if (y > maxY) maxY = y
+        }
+      }
+    }
+    if (minX === Infinity) return null
+    return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 }
+  }
   /**
    * Accumulate frames toward an averaged reference.
    * @param {ImageData} frame
@@ -116,7 +162,7 @@ export class BackgroundSubtraction {
 
   /**
    * @param {ImageData} frame
-   * @returns {{ mask: Uint8Array, area: number, width: number, height: number }}
+   * @returns {{ mask: Uint8Array, area: number, width: number, height: number, roi: {x,y,w,h} | null }}
    */
   computeMask(frame) {
     const { data, width, height } = frame
@@ -124,23 +170,31 @@ export class BackgroundSubtraction {
     const raw = new Uint8Array(n)
 
     if (!this.referenceLab || width !== this.refWidth || height !== this.refHeight) {
-      return { mask: raw, area: 0, width, height }
+      return { mask: raw, area: 0, width, height, roi: this.roi }
     }
 
-    for (let p = 0; p < n; p++) {
-      const i = p * 4
-      const lab = rgbToLab(data[i], data[i + 1], data[i + 2])
-      const o = p * 3
-      const ref = [
-        this.referenceLab[o],
-        this.referenceLab[o + 1],
-        this.referenceLab[o + 2],
-      ]
-      raw[p] = labDistance(lab, ref) > LAB_THRESHOLD ? 255 : 0
+    const minX = this.roi ? this.roi.x : 0
+    const minY = this.roi ? this.roi.y : 0
+    const maxX = this.roi ? Math.min(width, this.roi.x + this.roi.w) : width
+    const maxY = this.roi ? Math.min(height, this.roi.y + this.roi.h) : height
+
+    for (let y = minY; y < maxY; y++) {
+      for (let x = minX; x < maxX; x++) {
+        const p = y * width + x
+        const i = p * 4
+        const lab = rgbToLab(data[i], data[i + 1], data[i + 2])
+        const o = p * 3
+        const ref = [
+          this.referenceLab[o],
+          this.referenceLab[o + 1],
+          this.referenceLab[o + 2],
+        ]
+        raw[p] = labDistance(lab, ref) > LAB_THRESHOLD ? 255 : 0
+      }
     }
 
     const cleaned = open(raw, width, height, MORPH_KERNEL)
     const { mask, area } = largestComponent(cleaned, width, height)
-    return { mask, area, width, height }
+    return { mask, area, width, height, roi: this.roi }
   }
 }

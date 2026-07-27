@@ -8,35 +8,105 @@
   </head>
   <body>
     <div id="app">
-      <div class="app-shell" id="shell">
-        <aside class="capture-panel" id="capturePanel">
-          <div class="panel-header">
-            <div class="prompt-bar" id="promptBar">Point the camera at a plain, empty surface</div>
+      <!-- Welcome overlay -->
+      <div class="welcome-overlay" id="welcomeOverlay">
+        <div class="welcome-card">
+          <div class="welcome-icon">▢</div>
+          <h1>VoxelGrab</h1>
+          <p class="welcome-tagline">
+            Turn an everyday object into a 3D voxel model using just your
+            webcam.
+          </p>
+          <div class="welcome-steps">
+            <div class="step"><span>1</span> Place an object in front of your camera</div>
+            <div class="step"><span>2</span> Rotate it slowly for one full turn</div>
+            <div class="step"><span>3</span> Grab, resize, store, or explode the voxel model</div>
           </div>
-          <div class="video-wrap">
-            <video id="webcam" autoplay playsinline muted></video>
-            <canvas id="maskOverlay"></canvas>
-          </div>
-          <div class="capture-hint">
-            <span id="captureHintText">Keep the background still for ~1 second</span>
-            <span class="key-hint">D mask · R reset</span>
-          </div>
-        </aside>
+          <button class="welcome-btn" id="startBtn" type="button">
+            Start camera
+          </button>
+          <p class="welcome-hint">
+            Works in Chrome on <code>localhost</code> or <code>HTTPS</code>.
+          </p>
+        </div>
+      </div>
 
-        <main class="scene-panel" id="scenePanel">
-          <canvas id="sceneCanvas"></canvas>
-          <div class="debug-fps" id="fps" hidden>FPS —</div>
-          <div class="error-box" id="errorBox" hidden>
-            <p id="errorText"></p>
-            <p class="error-hint">Webcam access needs <code>localhost</code> or <code>HTTPS</code>.</p>
-          </div>
-        </main>
+      <!-- Live camera feed fills the background -->
+      <video id="webcam" autoplay playsinline muted hidden></video>
 
-        <aside class="shelf-panel" id="shelfPanel">
-          <div class="shelf-title">Shelf</div>
-          <div class="shelf-list" data-shelf-list></div>
-          <div class="shelf-hint">Drag &amp; release objects here</div>
-        </aside>
+      <!-- Mask / ROI / guidance overlays cover the camera -->
+      <canvas id="maskOverlay" hidden></canvas>
+
+      <!-- Floating 3D stage for the reconstructed object -->
+      <div class="stage-panel" id="stagePanel" hidden>
+        <canvas id="sceneCanvas"></canvas>
+      </div>
+
+      <!-- Library sidebar -->
+      <aside class="library-panel" id="libraryPanel" hidden>
+        <div class="library-title">Library</div>
+        <div class="library-list" data-library-list></div>
+      </aside>
+
+      <!-- Top-left state badge -->
+      <div class="state-badge" id="stateBadge" hidden>
+        <span class="state-dot" id="stateDot"></span>
+        <span class="state-label" id="stateLabel">Idle</span>
+      </div>
+
+      <!-- Debug FPS -->
+      <div class="debug-fps" id="fps" hidden>FPS —</div>
+
+      <!-- Bottom-center subtitle -->
+      <div class="subtitle" id="subtitle" hidden>
+        <div class="subtitle-caption" id="caption">Point the camera at a plain, empty surface</div>
+        <div class="subtitle-tip" id="tip">Keep the background still for about a second</div>
+      </div>
+
+      <!-- Bottom-right tool bar -->
+      <div class="tool-bar" id="toolBar" hidden>
+        <button type="button" class="tool-btn" id="btnReset" title="Reset capture (R)">
+          <span class="tool-icon">↺</span><span class="tool-label">Reset</span>
+        </button>
+        <button type="button" class="tool-btn" id="btnMask" title="Toggle mask overlay (D)">
+          <span class="tool-icon">▣</span><span class="tool-label">Mask</span>
+        </button>
+        <button type="button" class="tool-btn" id="btnGrid" title="Toggle grid edges (G)">
+          <span class="tool-icon">⊞</span><span class="tool-label">Grid</span>
+        </button>
+        <button type="button" class="tool-btn" id="btnHelp" title="Shortcuts &amp; help">
+          <span class="tool-icon">?</span><span class="tool-label">Help</span>
+        </button>
+      </div>
+
+      <!-- Help modal -->
+      <div class="modal-overlay" id="helpModal" hidden>
+        <div class="modal-card">
+          <button type="button" class="modal-close" id="btnCloseHelp">×</button>
+          <h2>Controls</h2>
+          <ul class="help-list">
+            <li><strong>Start</strong> — allow webcam access, then follow the on-screen steps.</li>
+            <li><strong>Pinch</strong> thumb + index → grab and move an object.</li>
+            <li><strong>Two-hand pinch</strong> and spread → resize.</li>
+            <li><strong>Wrist rotation</strong> while pinching → rotate object.</li>
+            <li><strong>Open palm</strong> → explode object into fragments.</li>
+            <li><strong>Drag to right edge</strong> → store in Library.</li>
+            <li><strong>Library click</strong> → bring object back into the scene.</li>
+          </ul>
+          <h3>Shortcuts</h3>
+          <ul class="help-list">
+            <li><strong>R</strong> — reset capture</li>
+            <li><strong>D</strong> — toggle scan mask</li>
+            <li><strong>G</strong> — toggle grid edges</li>
+            <li><strong>?</strong> — this help</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Error box -->
+      <div class="error-box" id="errorBox" hidden>
+        <p id="errorText"></p>
+        <p class="error-hint">Webcam access needs <code>localhost</code> or <code>HTTPS</code> in Chrome. Try a different browser if this one blocks the camera.</p>
       </div>
     </div>
     <script type="module" src="/src/main.js"></script>

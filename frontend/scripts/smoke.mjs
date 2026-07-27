@@ -6,7 +6,8 @@
 import { rgbToLab, labDistance, imageDataToLabBuffer } from '../src/lib/color.js'
 import { open, erode, dilate } from '../src/lib/morphology.js'
 import { largestComponent } from '../src/lib/connectedComponents.js'
-import { createIntrinsics, orbitCameraMatrix, projectWorldToImage } from '../src/lib/camera.js'
+import { createIntrinsics, orbitCameraMatrix, projectWorldToImage, raycastToPlane } from '../src/lib/camera.js'
+import { BackgroundSubtraction } from '../src/capture/BackgroundSubtraction.js'
 import {
   computeFractureGroups,
   detectOpenPalm,
@@ -75,7 +76,66 @@ assert('orbitCameraMatrix(0) is on +Z axis', Math.abs(cam.position[0]) < 1e-5 &&
 const uv = projectWorldToImage([0, 0, 0], cam.viewMatrix, K)
 assert('Origin projects near center at azimuth 0', uv && Math.abs(uv.u - K.cx) < 1 && Math.abs(uv.v - K.cy) < 1)
 
-// ---- ProceduralFracture.js ----
+const cameraLike = { position: { x: 0, y: 0, z: 1 }, fov: 50, aspect: 4 / 3 }
+const center = raycastToPlane(1 - 0.5, 0.5, cameraLike)
+assert('Mirrored hand raycast centers at z=0', center && Math.abs(center.x) < 1e-4 && Math.abs(center.y) < 1e-4)
+
+const rightOfScreen = raycastToPlane(1 - 0.2, 0.5, cameraLike) // physical left, visually right after mirror
+const leftOfScreen = raycastToPlane(1 - 0.8, 0.5, cameraLike) // physical right, visually left after mirror
+assert('Mirrored raycast flips X direction', rightOfScreen.x > 0 && leftOfScreen.x < 0)
+
+// ---- BackgroundSubtraction.js / ROI ----
+const bg = new BackgroundSubtraction()
+const width = 10
+const height = 10
+function makeFrame(matrix) {
+  const data = new Uint8ClampedArray(width * height * 4)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      const on = matrix[y]?.[x] || false
+      data[i] = on ? 200 : 50
+      data[i + 1] = on ? 200 : 50
+      data[i + 2] = on ? 200 : 50
+      data[i + 3] = 255
+    }
+  }
+  return { data, width, height }
+}
+
+const emptyFrame = makeFrame([])
+bg.setReference(emptyFrame)
+const twoBlobFrame = makeFrame([
+  [0, 0, 0, 0, 0, 1, 1, 1, 0, 0],
+  [0, 0, 0, 0, 0, 1, 1, 1, 0, 0],
+  [0, 1, 1, 1, 0, 1, 1, 1, 0, 0],
+  [0, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+  [0, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+  // empty rest
+  ...Array.from({ length: 6 }, () => Array(10).fill(0)),
+])
+
+const full = bg.computeMask(twoBlobFrame)
+assert('Full-frame mask gets largest component with 9 pixels', full.area === 9)
+
+bg.setROI({ x: 0, y: 0, w: 5, h: 10 })
+const leftOnly = bg.computeMask(twoBlobFrame)
+assert('ROI excludes right-side blob', leftOnly.area === 9)
+assert('ROI mask only has left-side pixels', () => {
+  let leftCount = 0
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (leftOnly.mask[y * width + x] && x >= 5) return false
+      if (leftOnly.mask[y * width + x]) leftCount++
+    }
+  }
+  return leftCount === 9
+})
+
+const bbox = BackgroundSubtraction.componentBBox(full.mask, width, height)
+assert('componentBBox matches largest blob', bbox && bbox.w === 3 && bbox.h === 3)
+
+bg.setROI(null)
 const voxels = []
 for (let x = 0; x < 10; x++) {
   for (let y = 0; y < 2; y++) {

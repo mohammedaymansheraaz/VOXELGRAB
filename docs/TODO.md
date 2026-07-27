@@ -547,7 +547,9 @@ All must be true before any v2 work:
 | Date | Agent | Note |
 |------|-------|------|
 | 2026-07-27 | Cursor | Vite scaffold commit `2ead438`; wrote `docs/SPEC.md`, `docs/PLAN.md`, `docs/TOOL.md`, `docs/DECISIONS.md`; implemented `src/lib/*`, `src/capture/*`, `src/reconstruct/*`, `src/scene/*`, `src/shelf/*`, `src/detach/*` modules |
+| 2026-07-27 | Cursor | Vite scaffold commit `2ead438`; wrote `docs/SPEC.md`, `docs/PLAN.md`, `docs/TOOL.md`, `docs/DECISIONS.md`; implemented `src/lib/*`, `src/capture/*`, `src/reconstruct/*`, `src/scene/*`, `src/shelf/*`, `src/detach/*` modules |
 | 2026-07-27 | OpenCode (continuation) | Wired `frontend/index.html`, `frontend/src/style.css`, `frontend/src/main.js`; created root `README.md`; added `frontend/scripts/smoke.mjs` (19/19 pass) and synthetic cube test in `carveHarness.html`; fixed reversed camera forward axis in `src/lib/camera.js` and `src/reconstruct/carve.worker.js`; fixed `HandController` hand-lost debounce; pinned MediaPipe wasm URL to 0.10.35; `npm run build` succeeds. Manual webcam DoD verification remains. |
+| 2026-07-27 | OpenCode (P9 UX revision) | Camera-first full-screen mirrored layout, floating 3D stage, bottom subtitle, blue scan tint, 4-arc rotation guidance, auto+manual ROI body exclusion, grid-edge toggle, Library panel with delete buttons, mirror-correct hand raycast; smoke tests 25/25 pass; README/DECISIONS updated. |
 
 ---
 

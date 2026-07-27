@@ -17,7 +17,8 @@ function dist(a, b) {
 
 function handWorldFromLandmarks(landmarks, camera) {
   const palm = landmarks[9]
-  return raycastToPlane(palm.x, palm.y, camera, INTERACTION_PLANE_Z)
+  // Mirror horizontally so the world point follows the mirrored webcam view.
+  return raycastToPlane(1 - palm.x, palm.y, camera, INTERACTION_PLANE_Z)
 }
 
 function isPinching(landmarks) {

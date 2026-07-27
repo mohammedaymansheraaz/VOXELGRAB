@@ -24,12 +24,13 @@ const voxelShader = {
     varying vec3 vColor;
     varying vec3 vLocalPos;
     uniform vec3 uEdgeColor;
+    uniform float uGridStrength;
     void main() {
       vec3 ap = abs(vLocalPos);
       float edge = max(max(ap.x, ap.y), ap.z);
       // box is unit cube centered 0, extent 0.5
       float edgeFactor = smoothstep(0.42, 0.5, edge);
-      vec3 col = mix(vColor, uEdgeColor, edgeFactor * 0.85);
+      vec3 col = mix(vColor, uEdgeColor, edgeFactor * 0.85 * uGridStrength);
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -54,6 +55,7 @@ export class VoxelObject {
       fragmentShader: voxelShader.fragmentShader,
       uniforms: {
         uEdgeColor: { value: edgeColor.clone() },
+        uGridStrength: { value: 1.0 },
       },
     })
 
@@ -154,6 +156,10 @@ export class VoxelObject {
     obj.root.scale.copy(this.root.scale)
     obj.root.rotation.copy(this.root.rotation)
     return obj
+  }
+
+  setGridEdgesVisible(on) {
+    this.mesh.material.uniforms.uGridStrength.value = on ? 1.0 : 0.0
   }
 
   dispose() {

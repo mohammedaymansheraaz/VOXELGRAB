@@ -5,7 +5,6 @@ import {
   BG_VARIANCE_THRESHOLD,
   MIN_BLOB_AREA_PX,
   BLOB_STABLE_MS,
-  OBJECT_DETECTED_DELAY_MS,
 } from '../lib/constants.js'
 
 export const States = {
@@ -16,6 +15,8 @@ export const States = {
   PROCESSING: 'PROCESSING',
   READY: 'READY',
 }
+
+const OBJECT_CONFIRM_DELAY_MS = 3500
 
 const PROMPTS = {
   [States.IDLE]: 'Point the camera at a plain, empty surface',
@@ -38,6 +39,7 @@ export class CaptureStateMachine {
     this.lastSampleAt = 0
     this.frames = []
     this.progress = 0
+    this.roi = null
   }
 
   getState() {
@@ -54,6 +56,29 @@ export class CaptureStateMachine {
 
   getCapturedFrames() {
     return this.frames
+  }
+
+  setROI(rect) {
+    this.roi = rect ? { ...rect } : null
+  }
+
+  getROI() {
+    return this.roi
+  }
+
+  /** Immediate confirm during OBJECT_DETECTED (e.g. Enter / Start scanning button). */
+  confirmObject() {
+    if (this.state !== States.OBJECT_DETECTED) return
+    this.objectDetectedAt = null
+    this._startCapturing(performance.now())
+  }
+
+  _startCapturing(nowMs) {
+    this.captureStartedAt = nowMs
+    this.lastSampleAt = 0
+    this.frames = []
+    this.progress = 0
+    this._setState(States.CAPTURING)
   }
 
   _setState(next) {
@@ -110,14 +135,10 @@ export class CaptureStateMachine {
       case States.OBJECT_DETECTED: {
         if (
           this.objectDetectedAt != null &&
-          nowMs - this.objectDetectedAt >= OBJECT_DETECTED_DELAY_MS
+          nowMs - this.objectDetectedAt >= OBJECT_CONFIRM_DELAY_MS
         ) {
           this.objectDetectedAt = null
-          this.captureStartedAt = nowMs
-          this.lastSampleAt = 0
-          this.frames = []
-          this.progress = 0
-          this._setState(States.CAPTURING)
+          this._startCapturing(nowMs)
         }
         break
       }
@@ -144,6 +165,7 @@ export class CaptureStateMachine {
               height,
               mask: new Uint8Array(maskInfo.mask),
               rgb,
+              roi: this.roi ? { ...this.roi } : null,
             })
           }
         }
@@ -177,6 +199,7 @@ export class CaptureStateMachine {
     this.lastSampleAt = 0
     this.frames = []
     this.progress = 0
+    this.roi = null
     this._setState(States.IDLE)
   }
 
