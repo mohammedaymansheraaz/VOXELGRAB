@@ -4,10 +4,41 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>frontend</title>
+    <title>VoxelGrab</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="app-shell" id="shell">
+        <aside class="capture-panel" id="capturePanel">
+          <div class="panel-header">
+            <div class="prompt-bar" id="promptBar">Point the camera at a plain, empty surface</div>
+          </div>
+          <div class="video-wrap">
+            <video id="webcam" autoplay playsinline muted></video>
+            <canvas id="maskOverlay"></canvas>
+          </div>
+          <div class="capture-hint">
+            <span id="captureHintText">Keep the background still for ~1 second</span>
+            <span class="key-hint">D mask · R reset</span>
+          </div>
+        </aside>
+
+        <main class="scene-panel" id="scenePanel">
+          <canvas id="sceneCanvas"></canvas>
+          <div class="debug-fps" id="fps" hidden>FPS —</div>
+          <div class="error-box" id="errorBox" hidden>
+            <p id="errorText"></p>
+            <p class="error-hint">Webcam access needs <code>localhost</code> or <code>HTTPS</code>.</p>
+          </div>
+        </main>
+
+        <aside class="shelf-panel" id="shelfPanel">
+          <div class="shelf-title">Shelf</div>
+          <div class="shelf-list" data-shelf-list></div>
+          <div class="shelf-hint">Drag &amp; release objects here</div>
+        </aside>
+      </div>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

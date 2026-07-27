@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>VoxelGrab Carve Harness</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        background: #111;
+        color: #eee;
+        padding: 1.5rem;
+        line-height: 1.5;
+      }
+      button {
+        padding: 0.5rem 1rem;
+        margin-right: 0.5rem;
+        cursor: pointer;
+      }
+      pre {
+        background: #222;
+        padding: 1rem;
+        overflow: auto;
+      }
+      .ok {
+        color: #6f6;
+      }
+      .fail {
+        color: #f66;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>VoxelGrab — Offline Carve Harness</h1>
+    <p>
+      Loads <code>localStorage.debugFrames</code> from a prior capture, runs the
+      worker, prints voxel stats.
+    </p>
+    <button id="run">Run carve (from localStorage)</button>
+    <button id="synthetic">Run synthetic cube test</button>
+    <button id="clear">Clear log</button>
+    <pre id="log"></pre>
+    <script type="module">
+      import {
+        createIntrinsics,
+        orbitCameraMatrix,
+        projectWorldToImage,
+        indexToWorld,
+      } from '../lib/camera.js'
+
+      const logEl = document.getElementById('log')
+      const log = (s) => {
+        logEl.textContent += s + '\n'
+      }
+      const ok = (s) => log('✓ ok: ' + s)
+      const fail = (s) => log('✗ FAIL: ' + s)
+
+      function base64ToUint8(b64) {
+        const s = atob(b64)
+        const u8 = new Uint8Array(s.length)
+        for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i)
+        return u8
+      }
+
+      document.getElementById('clear').onclick = () => {
+        logEl.textContent = ''
+      }
+
+      function runWorker(frames, resolution, bboxSize, workingDistance, fractureK) {
+        return new Promise((resolve, reject) => {
+          const worker = new Worker(new URL('./carve.worker.js', import.meta.url), {
+            type: 'module',
+          })
+          let output = null
+          worker.onmessage = (ev) => {
+            const msg = ev.data
+            if (msg.type === 'progress') log(`  progress ${msg.pct}%`)
+            if (msg.type === 'error') {
+              worker.terminate()
+              reject(new Error(msg.message))
+            }
+            if (msg.type === 'complete') {
+              output = msg
+              worker.terminate()
+              resolve(output)
+            }
+          }
+          worker.onerror = (e) => {
+            worker.terminate()
+            reject(e)
+          }
+          worker.postMessage({
+            type: 'carve',
+            frames,
+            resolution,
+            bboxSize,
+            workingDistance,
+            fractureK,
+          })
+        })
+      }
+
+      document.getElementById('run').onclick = async () => {
+        logEl.textContent = ''
+        const raw = localStorage.getItem('debugFrames')
+        if (!raw) {
+          log('No localStorage.debugFrames — run a capture in the main app first.')
+          return
+        }
+        let serialized
+        try {
+          serialized = JSON.parse(raw)
+        } catch (e) {
+          log('Failed to parse debugFrames: ' + e.message)
+          return
+        }
+        log(`Loaded ${serialized.length} frames`)
+        const frames = serialized.map((f) => ({
+          timestamp: f.timestamp,
+          azimuth: f.azimuth,
+          width: f.width,
+          height: f.height,
+          mask: base64ToUint8(f.maskB64),
+          rgb: f.rgbB64 ? base64ToUint8(f.rgbB64) : null,
+        }))
+
+        try {
+          const msg = await runWorker(frames, 64, [0.2, 0.2, 0.2], 0.3, 4)
+          const vs = msg.voxels
+          let minX = Infinity,
+            minY = Infinity,
+            minZ = Infinity
+          let maxX = -Infinity,
+            maxY = -Infinity,
+            maxZ = -Infinity
+          for (const v of vs) {
+            minX = Math.min(minX, v.x)
+            minY = Math.min(minY, v.y)
+            minZ = Math.min(minZ, v.z)
+            maxX = Math.max(maxX, v.x)
+            maxY = Math.max(maxY, v.y)
+            maxZ = Math.max(maxZ, v.z)
+          }
+          log(`voxels: ${vs.length}`)
+          log(
+            `bbox indices: x[${minX},${maxX}] y[${minY},${maxY}] z[${minZ},${maxZ}]`,
+          )
+          log(`fracture groups: ${msg.fractureGroups?.length}`)
+          log(`elapsedMs: ${msg.elapsedMs?.toFixed?.(1)}`)
+        } catch (e) {
+          log('ERROR: ' + e.message)
+        }
+      }
+
+      document.getElementById('synthetic').onclick = async () => {
+        logEl.textContent = ''
+        log('Building synthetic cube masks...')
+
+        const resolution = 32
+        const bboxSize = [0.2, 0.2, 0.2]
+        const workingDistance = 0.3
+        const fovDeg = 65
+        const width = 320
+        const height = 240
+        const cubeSide = 8
+        const lo = Math.floor((resolution - cubeSide) / 2)
+        const hi = lo + cubeSide - 1
+        const expectedCount = cubeSide ** 3 // 512
+
+        const expected = new Set()
+        for (let i = 0; i < resolution ** 3; i++) {
+          const x = i % resolution
+          const y = Math.floor(i / resolution) % resolution
+          const z = Math.floor(i / (resolution * resolution))
+          if (x >= lo && x <= hi && y >= lo && y <= hi && z >= lo && z <= hi) {
+            expected.add(i)
+          }
+        }
+
+        const intrinsics = createIntrinsics(width, height, fovDeg)
+        const frames = []
+        // 20 views around the object
+        for (let a = 0; a < 360; a += 18) {
+          const { viewMatrix } = orbitCameraMatrix(a, workingDistance)
+          const mask = new Uint8Array(width * height)
+          const rgb = new Uint8Array(width * height * 3).fill(180)
+          for (const idx of expected) {
+            const world = indexToWorld(idx, resolution, bboxSize)
+            const uv = projectWorldToImage(world, viewMatrix, intrinsics)
+            if (!uv) continue
+            const u = Math.floor(uv.u)
+            const v = Math.floor(uv.v)
+            if (u < 0 || v < 0 || u >= width || v >= height) continue
+            mask[v * width + u] = 255
+          }
+          frames.push({
+            timestamp: a,
+            azimuth: a,
+            width,
+            height,
+            mask,
+            rgb,
+          })
+        }
+        log(`Generated ${frames.length} synthetic masks (${width}x${height})`)
+
+        try {
+          const msg = await runWorker(frames, resolution, bboxSize, workingDistance, 4)
+          const vs = msg.voxels
+          let minX = Infinity,
+            minY = Infinity,
+            minZ = Infinity
+          let maxX = -Infinity,
+            maxY = -Infinity,
+            maxZ = -Infinity
+          let matched = 0
+          const actual = new Set()
+          for (const v of vs) {
+            const idx = v.x + v.y * resolution + v.z * resolution * resolution
+            actual.add(idx)
+            if (expected.has(idx)) matched++
+            minX = Math.min(minX, v.x)
+            minY = Math.min(minY, v.y)
+            minZ = Math.min(minZ, v.z)
+            maxX = Math.max(maxX, v.x)
+            maxY = Math.max(maxY, v.y)
+            maxZ = Math.max(maxZ, v.z)
+          }
+
+          const falsePositives = actual.size - matched
+          const falseNegatives = expected.size - matched
+
+          log(`\nSynthetic cube result: voxels=${vs.length} elapsed=${msg.elapsedMs?.toFixed?.(1)}ms`)
+          log(`bbox indices: x[${minX},${maxX}] y[${minY},${maxY}] z[${minZ},${maxZ}] (expected ~${lo}-${hi})`)
+          ok(`matched expected voxels: ${Math.round((matched / expectedCount) * 100)}%`)
+
+          if (falsePositives < expectedCount * 0.1) ok(`false positives: ${falsePositives}`)
+          else fail(`too many false positives: ${falsePositives}`)
+
+          if (falseNegatives < expectedCount * 0.1) ok(`false negatives: ${falseNegatives}`)
+          else fail(`too many false negatives: ${falseNegatives}`)
+
+          if (msg.fractureGroups?.length === 4) ok('4 fracture groups produced')
+          else fail(`expected 4 fracture groups, got ${msg.fractureGroups?.length}`)
+
+          if (Math.abs(minX - lo) <= 1 && Math.abs(maxX - hi) <= 1) ok('x bbox close to expected')
+          else fail('x bbox outside tolerance')
+          if (Math.abs(minY - lo) <= 1 && Math.abs(maxY - hi) <= 1) ok('y bbox close to expected')
+          else fail('y bbox outside tolerance')
+          if (Math.abs(minZ - lo) <= 1 && Math.abs(maxZ - hi) <= 1) ok('z bbox close to expected')
+          else fail('z bbox outside tolerance')
+        } catch (e) {
+          log('ERROR: ' + e.message)
+        }
+      }
+    </script>
+  </body>
+</html>
